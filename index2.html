@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GTA 6 — Rastreador de Troféus PSN</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --psn-bg: #f4f6fa;
+      --psn-card: rgba(255, 255, 255, 0.72);
+      --psn-card-hover: rgba(255, 255, 255, 0.88);
+      --psn-border: rgba(15, 23, 42, 0.1);
+      --psn-blue: #0070d1;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Inter', sans-serif;
+      background:
+        radial-gradient(circle at 10% 10%, rgba(0, 112, 209, 0.12), transparent 35%),
+        radial-gradient(circle at 90% 15%, rgba(148, 163, 184, 0.2), transparent 35%),
+        radial-gradient(circle at 50% 90%, rgba(0, 112, 209, 0.08), transparent 40%),
+        #ffffff;
+      background-attachment: fixed;
+      color: #0f172a;
+      overflow-x: hidden;
+    }
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+    /* PSN circular progress ring animation */
+    .ring-progress {
+      transition: stroke-dashoffset 0.5s ease-out;
+      transform: rotate(-90deg);
+      transform-origin: 50% 50%;
+    }
+    /* Translucent glass cards */
+    .glass-card {
+      background: rgba(255, 255, 255, 0.65);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-color: rgba(15, 23, 42, 0.1);
+    }
+    /* Card glow on earned */
+    .trophy-earned {
+      border-color: rgba(0, 112, 209, 0.45) !important;
+      background: linear-gradient(135deg, rgba(0, 112, 209, 0.12) 0%, rgba(255, 255, 255, 0.78) 65%) !important;
+    }
+    /* Smooth toast */
+    @keyframes slideUp {
+      from { transform: translateY(20px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .toast-enter { animation: slideUp 0.25s ease-out forwards; }
+  </style>
+</head>
+<body class="min-h-screen antialiased pb-16">
+
+  <!-- Top PSN-style Header -->
+  <header class="border-b border-slate-900/10 bg-white/70 backdrop-blur-xl sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <!-- Minimal PS5 / Trophy Emblem -->
+        <div class="w-9 h-9 rounded-xl overflow-hidden shadow-lg shadow-blue-500/25 shrink-0">
+          <img src="icon-gta.png" alt="GTA 6" class="w-full h-full object-cover" />
+        </div>
+        <div>
+          <h1 class="text-sm sm:text-base font-bold tracking-tight leading-none text-slate-900">Grand Theft Auto VI</h1>
+          <p class="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1.5">
+            <span class="px-1.5 py-0.5 rounded bg-slate-900/10 text-slate-800 font-semibold tracking-wider text-[10px]">PS5</span>
+            <span>Rastreador de Troféus</span>
+          </p>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 sm:px-6 pt-8 sm:pt-10 space-y-6">
+
+    <!-- PSN Profile & Summary Card -->
+    <section class="relative pt-7">
+      <!-- Floating Profile Row overlapping top left -->
+      <div class="absolute top-0 left-4 sm:left-7 z-10 flex items-center gap-3.5">
+        <label for="avatarUpload" class="group relative cursor-pointer block" title="Clique para alterar sua foto de perfil">
+          <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-full overflow-hidden border-[3px] border-white/90 bg-slate-100 shadow-xl ring-2 ring-slate-900/10">
+            <img id="profileAvatar" src="https://placehold.co/160x160/1f2937/93c5fd?text=PSN" alt="Avatar" class="w-full h-full object-cover" />
+          </div>
+          <div class="absolute inset-0 rounded-full bg-slate-900/50 opacity-0 group-hover:opacity-100 transition flex items-center justify-center text-[10px] font-semibold text-white">
+            Alterar
+          </div>
+          <input id="avatarUpload" type="file" accept="image/*" class="hidden" />
+        </label>
+
+        <div class="pb-5 sm:pb-7">
+          <input
+            id="profileName"
+            type="text"
+            value="Jogador PSN"
+            maxlength="32"
+            aria-label="Nome do perfil"
+            class="bg-transparent text-slate-900 text-base sm:text-lg font-medium tracking-tight border-b border-transparent hover:border-slate-400 focus:border-blue-600 focus:outline-none transition px-1 -ml-1"
+          />
+        </div>
+      </div>
+
+      <!-- Main Translucent Light Rounded PSN Card -->
+      <div class="glass-card rounded-3xl border shadow-xl shadow-slate-900/5 px-6 sm:px-12 pt-14 sm:pt-12 pb-8">
+        <!-- Earned / Circular Ring / Available -->
+        <div class="grid grid-cols-3 items-center gap-2 sm:gap-6 max-w-2xl mx-auto">
+          <div class="text-center">
+            <div id="earnedCount" class="text-3xl sm:text-5xl font-light text-slate-900 tracking-tight">0</div>
+            <div class="text-xs sm:text-sm text-slate-500 mt-1">Conquistados</div>
+          </div>
+
+          <div class="flex items-center justify-center">
+            <div class="relative w-28 h-28 sm:w-36 sm:h-36">
+              <svg class="w-full h-full" viewBox="0 0 120 120">
+                <circle cx="60" cy="60" r="52" fill="none" stroke="rgba(15,23,42,0.1)" stroke-width="4" />
+                <circle id="progressRing" class="ring-progress" cx="60" cy="60" r="52" fill="none" stroke="#0070d1" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="326.73" stroke-dashoffset="326.73" />
+              </svg>
+              <div class="absolute inset-0 flex items-center justify-center">
+                <span id="progressPercent" class="text-2xl sm:text-3xl font-light text-slate-900">0%</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="text-center">
+            <div id="totalCount" class="text-3xl sm:text-5xl font-light text-slate-900 tracking-tight">55</div>
+            <div class="text-xs sm:text-sm text-slate-500 mt-1">Disponíveis</div>
+          </div>
+        </div>
+
+        <!-- Bottom Row: Platinum, Gold, Silver, Bronze Trophy Counts -->
+        <div class="grid grid-cols-4 gap-3 sm:gap-8 max-w-2xl mx-auto mt-10 pt-4">
+          <!-- Platinum -->
+          <div class="flex flex-col items-center gap-2">
+            <div class="w-12 h-12 sm:w-16 sm:h-16 flex items-center justify-center">
+              <img src="platina.png" alt="Platina" class="w-full h-full object-contain" />
+            </div>
+            <div id="platCount" class="text-xl sm:text-2xl font-light text-slate-900">0</div>
+            <div class="text-[11px] text-slate-500 hidden sm:block">Platina</div>
+          </div>
+
+          <!-- Gold -->
+          <div class="flex flex-col items-center gap-2">
+            <div class="w-12 h-12 sm:w-16 sm:h-16 flex items-center justify-center">
+              <img src="ouro.png" alt="Ouro" class="w-full h-full object-contain" />
+            </div>
+            <div id="goldCount" class="text-xl sm:text-2xl font-light text-slate-900">0</div>
+            <div class="text-[11px] text-slate-500 hidden sm:block">Ouro</div>
+          </div>
+
+          <!-- Silver -->
+          <div class="flex flex-col items-center gap-2">
+            <div class="w-12 h-12 sm:w-16 sm:h-16 flex items-center justify-center">
+              <img src="prata.png" alt="Prata" class="w-full h-full object-contain" />
+            </div>
+            <div id="silverCount" class="text-xl sm:text-2xl font-light text-slate-900">0</div>
+            <div class="text-[11px] text-slate-500 hidden sm:block">Prata</div>
+          </div>
+
+          <!-- Bronze -->
+          <div class="flex flex-col items-center gap-2">
+            <div class="w-12 h-12 sm:w-16 sm:h-16 flex items-center justify-center">
+              <img src="bronze.jfif" alt="Bronze" class="w-full h-full object-contain" />
+            </div>
+            <div id="bronzeCount" class="text-xl sm:text-2xl font-light text-slate-900">0</div>
+            <div class="text-[11px] text-slate-500 hidden sm:block">Bronze</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Chart Section -->
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div class="glass-card lg:col-span-2 rounded-2xl border shadow-lg shadow-slate-900/5 p-5 sm:p-6">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-sm font-semibold text-slate-800">Progresso por Tipo de Troféu</h2>
+          <span class="text-xs text-slate-500">Conquistados vs. Restantes</span>
+        </div>
+        <div class="h-56 w-full">
+          <canvas id="trophyBarChart"></canvas>
+        </div>
+      </div>
+
+      <div class="glass-card rounded-2xl border shadow-lg shadow-slate-900/5 p-5 sm:p-6 flex flex-col justify-between">
+        <div>
+          <h2 class="text-sm font-semibold text-slate-800 mb-4">Resumo por Dificuldade</h2>
+          <div class="space-y-4">
+            <div>
+              <div class="flex justify-between text-xs mb-1.5">
+                <span class="text-emerald-600 font-medium">Nível Baixo</span>
+                <span id="diffLowText" class="text-slate-500">0 / 0</span>
+              </div>
+              <div class="h-2 rounded-full bg-slate-900/10 overflow-hidden">
+                <div id="diffLowBar" class="h-full rounded-full bg-emerald-500 transition-all duration-500" style="width:0%"></div>
+              </div>
+            </div>
+            <div>
+              <div class="flex justify-between text-xs mb-1.5">
+                <span class="text-amber-600 font-medium">Nível Médio</span>
+                <span id="diffMedText" class="text-slate-500">0 / 0</span>
+              </div>
+              <div class="h-2 rounded-full bg-slate-900/10 overflow-hidden">
+                <div id="diffMedBar" class="h-full rounded-full bg-amber-500 transition-all duration-500" style="width:0%"></div>
+              </div>
+            </div>
+            <div>
+              <div class="flex justify-between text-xs mb-1.5">
+                <span class="text-rose-600 font-medium">Nível Difícil</span>
+                <span id="diffHardText" class="text-slate-500">0 / 0</span>
+              </div>
+              <div class="h-2 rounded-full bg-slate-900/10 overflow-hidden">
+                <div id="diffHardBar" class="h-full rounded-full bg-rose-500 transition-all duration-500" style="width:0%"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-6 pt-4 border-t border-slate-900/10 text-xs text-slate-500 flex items-center justify-between">
+          <span>Status da Platina</span>
+          <span id="platStatus" class="font-semibold text-slate-800">Bloqueada</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Filters & Search -->
+    <section class="glass-card rounded-2xl border shadow-lg shadow-slate-900/5 p-4 space-y-3">
+      <div class="flex flex-col sm:flex-row gap-3">
+        <div class="relative flex-1">
+          <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+          </svg>
+          <input
+            id="searchInput"
+            type="text"
+            placeholder="Buscar troféu, missão ou descrição..."
+            class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white/70 border border-slate-900/10 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-600 transition"
+          />
+        </div>
+
+        <div class="grid grid-cols-2 sm:flex gap-2">
+          <select id="filterType" class="px-3 py-2.5 rounded-xl bg-white/70 border border-slate-900/10 text-xs sm:text-sm text-slate-700 focus:outline-none focus:border-blue-600">
+            <option value="all">Todos os tipos</option>
+            <option value="platina">Platina</option>
+            <option value="ouro">Ouro</option>
+            <option value="prata">Prata</option>
+            <option value="bronze">Bronze</option>
+          </select>
+
+          <select id="filterDiff" class="px-3 py-2.5 rounded-xl bg-white/70 border border-slate-900/10 text-xs sm:text-sm text-slate-700 focus:outline-none focus:border-blue-600">
+            <option value="all">Todas dificuldades</option>
+            <option value="baixo">Baixo</option>
+            <option value="medio">Médio</option>
+            <option value="dificil">Difícil</option>
+          </select>
+
+          <select id="filterChar" class="px-3 py-2.5 rounded-xl bg-white/70 border border-slate-900/10 text-xs sm:text-sm text-slate-700 focus:outline-none focus:border-blue-600">
+            <option value="all">Todos personagens</option>
+            <option value="Ambos">Ambos</option>
+            <option value="Jason">Jason</option>
+            <option value="Lucia">Lucia</option>
+          </select>
+
+          <select id="filterStatus" class="px-3 py-2.5 rounded-xl bg-white/70 border border-slate-900/10 text-xs sm:text-sm text-slate-700 focus:outline-none focus:border-blue-600">
+            <option value="all">Todos status</option>
+            <option value="earned">Conquistados</option>
+            <option value="pending">Pendentes</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <!-- Trophy List -->
+    <section id="trophyList" class="grid grid-cols-1 md:grid-cols-2 gap-3.5"></section>
+  </main>
+
+  <!-- Toast Container -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden"></div>
+
+  <script>
+    // --- ALL 55 GTA 6 TROPHIES DATA ---
+    const TROPHIES = [
+      { id: 1, title: "Vice City cobra caro!", desc: "Parabéns você é uma lenda de Leonida", type: "platina", diff: "dificil", char: "Ambos", icon: "👑", guide: "Conquiste todos os outros 54 troféus do jogo." },
+      { id: 2, title: "Vivendo no paraíso", desc: 'Conclua "Tá nervoso? Vai pescar"', type: "bronze", diff: "baixo", char: "Ambos", icon: "🎣", guide: 'Avance na campanha principal até concluir a missão "Tá nervoso? Vai pescar".' },
+      { id: 3, title: "Paraíso perdido", desc: "Conclua o Capítulo 1", type: "bronze", diff: "baixo", char: "Ambos", icon: "paradise-lost.jpg", guide: "Complete todas as missões principais do Capítulo 1." },
+      { id: 4, title: "T***, rabeta, droga e grana", desc: "Conclua o Capítulo 2", type: "bronze", diff: "baixo", char: "Ambos", icon: "t-s-ass-drug-money.jpg", guide: "Complete todas as missões principais do Capítulo 2." },
+      { id: 5, title: "Vice City, baby!", desc: "Conclua o Capítulo 3", type: "bronze", diff: "medio", char: "Ambos", icon: "vice-city-baby.jpg", guide: "Complete todas as missões principais do Capítulo 3." },
+      { id: 6, title: "No topo do mundo", desc: "Conclua o Capítulo 4", type: "bronze", diff: "medio", char: "Ambos", icon: "top-of-the-world-ma.jpg", guide: "Complete todas as missões principais do Capítulo 4." },
+      { id: 7, title: "Tem que saber a hora de sair", desc: "Conclua a última missão", type: "ouro", diff: "medio", char: "Ambos", icon: "🎬", guide: "Conclua a missão final da história principal de GTA 6." },
+      { id: 8, title: "Confia", desc: 'Conclua "Café da manhã pra viagem"', type: "bronze", diff: "baixo", char: "Jason", icon: "trust.jpg", guide: 'Complete a missão de história "Café da manhã pra viagem".' },
+      { id: 9, title: "Fechando a conta", desc: 'Conclua "Golpe do cartel"', type: "prata", diff: "medio", char: "Ambos", icon: "break-the-bank.jpg", guide: 'Conclua o golpe principal "Golpe do cartel".' },
+      { id: 10, title: "Questões de família", desc: 'Conclua "Brincadeira de criança"', type: "bronze", diff: "baixo", char: "Lucia", icon: "family-matters.jpg", guide: 'Complete a missão "Brincadeira de criança".' },
+      { id: 11, title: "DWNGRADE", desc: 'Conclua "Atrações principais"', type: "bronze", diff: "baixo", char: "Ambos", icon: "🎤", guide: 'Conclua a missão "Atrações principais" em Vice City.' },
+      { id: 12, title: "Extraviado", desc: 'Conclua "Turbulência no Aeroporto de Vice City"', type: "bronze", diff: "medio", char: "Ambos", icon: "✈️", guide: 'Complete a missão no Aeroporto Internacional de Vice City.' },
+      { id: 13, title: "Empoderado", desc: 'Conclua "Operação glória brutal"', type: "prata", diff: "medio", char: "Ambos", icon: "snow-storm.jpg", guide: 'Conclua a operação "Operação glória brutal".' },
+      { id: 14, title: "Longa estrada", desc: "Conclua 100% do jogo", type: "ouro", diff: "dificil", char: "Ambos", icon: "a-long-road.jpg", guide: "Complete a história, missões secundárias, colecionáveis, atividades e desafios até atingir 100%.", target: 100 },
+      { id: 15, title: "Manobras e crânios rachados", desc: "Conclua 250 acrobacias", type: "prata", diff: "dificil", char: "Ambos", icon: "cunning-stunts.jpg", guide: "Realize 250 saltos/acrobacias válidas com veículos pelo mapa de Leonida.", target: 250 },
+      { id: 16, title: "Pau pra toda obra", desc: "Tente todos os tipos de atividades uma vez", type: "bronze", diff: "baixo", char: "Ambos", icon: "one-last-thing.jpg", guide: "Experimente pelo menos uma vez cada atividade recreativa disponível (pesca, boliche, fliperama, estande, etc.)." },
+      { id: 17, title: "O atirador", desc: "Conquiste medalha de ouro em todos os desafios de Estandes de Tiro", type: "prata", diff: "dificil", char: "Jason", icon: "the-shootist.jpg", guide: "Visite os Estandes de Tiro e garanta pontuação de ouro em todas as categorias de armas." },
+      { id: 18, title: "Top Fun", desc: "Vença uma Corrida de Drones da Top Fun em todos os locais", type: "bronze", diff: "medio", char: "Ambos", icon: "top-fun.jpg", guide: "Localize todos os pontos de Corrida de Drones Top Fun e vença pelo menos uma corrida em cada." },
+      { id: 19, title: "Sempre no corre", desc: "Vença 20 corridas diferentes", type: "bronze", diff: "medio", char: "Ambos", icon: "earn-cash-not-kudos.jpg", guide: "Termine em 1º lugar em 20 corridas distintas espalhadas por Leonida.", target: 20 },
+      { id: 20, title: "Pega na minha vara", desc: "Derrote o Cal em um desafio de Pesca", type: "bronze", diff: "baixo", char: "Jason", icon: "🐟", guide: "Aceite o desafio de pesca com o Cal e capture um peixe maior ou pontue mais que ele." },
+      { id: 21, title: "Meia-lua e soco", desc: "Conclua um jogo de fliperama", type: "bronze", diff: "baixo", char: "Ambos", icon: "stick-fiddler.jpg", guide: "Vá a um fliperama ou bar e conclua uma partida completa de um jogo arcade." },
+      { id: 22, title: "Rumo à reabilitação", desc: "Conclua a última missão da Andy", type: "bronze", diff: "baixo", char: "Ambos", icon: "road-to-rehabilit-ation.jpg", guide: "Siga a linha de missões secundárias da Andy até a conclusão." },
+      { id: 23, title: "Não foi acidente de barco", desc: "Conclua a última missão do Kenton", type: "bronze", diff: "medio", char: "Ambos", icon: "this-was-no-boat-accident.jpg", guide: "Complete todas as missões do personagem secundário Kenton." },
+      { id: 24, title: "Estrada solitária", desc: "Conclua a última missão do Billy", type: "bronze", diff: "baixo", char: "Ambos", icon: "the-lone-rider.jpg", guide: "Conclua a linha narrativa secundária do Billy." },
+      { id: 25, title: "Estranhos e doidos", desc: "Conclua 8 segmentos de missões para pessoas desconhecidas ao longo do estado de Leonida", type: "bronze", diff: "medio", char: "Ambos", icon: "❓", guide: "Encontre os ícones de '?' no mapa e conclua 8 arcos de Estranhos e Doidos.", target: 8 },
+      { id: 26, title: "Oferta e procura", desc: "Conclua a última missão do Randy", type: "bronze", diff: "baixo", char: "Ambos", icon: "supply-demand.jpg", guide: "Termine a última missão do arco secundário de Randy." },
+      { id: 27, title: "Spin On This!", desc: "Conclua a última missão do Tyrone", type: "bronze", diff: "baixo", char: "Ambos", icon: "spin-on-this.jpg", guide: "Complete todas as tarefas da linha de missões do Tyrone." },
+      { id: 28, title: "Pensamentos positivos", desc: "Medite em todos os Locais de Meditação em Leonida", type: "bronze", diff: "baixo", char: "Lucia", icon: "positive-mental-attitude.jpg", guide: "Visite e conclua a meditação em todos os pontos tranquilos marcados pelo mapa." },
+      { id: 29, title: "Presa fácil", desc: "Cace um animal notável para o Bret", type: "bronze", diff: "medio", char: "Jason", icon: "fair-game.jpg", guide: "Rastreie e abata um animal raro/notável nas áreas selvagens e entregue ao Bret." },
+      { id: 30, title: "Não toca no meu baralho", desc: "Complete 3 conjuntos de cartas colecionáveis", type: "prata", diff: "dificil", char: "Ambos", icon: "don-t-touch-my-deck.jpg", guide: "Encontre e complete 3 coleções inteiras de cartas colecionáveis em Leonida.", target: 3 },
+      { id: 31, title: "Só na WAiNK", desc: "Use o WAiNK IT em 100 locais", type: "bronze", diff: "dificil", char: "Ambos", icon: "📍", guide: "Abra o aplicativo WAiNK IT no celular e registre 100 locais diferentes.", target: 100 },
+      { id: 32, title: "Só mais uma coisa", desc: "Conclua 50 desafios", type: "prata", diff: "dificil", char: "Ambos", icon: "📋", guide: "Complete 50 desafios do menu de estatísticas/objetivos.", target: 50 },
+      { id: 33, title: "Pressão a dois", desc: "Perca um Nível de Procurado de 4 estrelas com seu parceiro e se livre da Pressão", type: "prata", diff: "medio", char: "Ambos", icon: "🚓", guide: "Estando junto com o parceiro, atinja 4 estrelas de procurado e despiste a polícia até zerar o nível." },
+      { id: 34, title: "Banho de loja", desc: "Roube 3 lojas consecutivas com seu parceiro sem perder o seu Nível de Procurado", type: "bronze", diff: "medio", char: "Ambos", icon: "🏪", guide: "Com seu parceiro, assalte 3 lojas seguidas mantendo a perseguição policial ativa entre elas.", target: 3 },
+      { id: 35, title: "Autos achados", desc: "Descubra 100 veículos", type: "bronze", diff: "medio", char: "Ambos", icon: "whip-it-good.jpg", guide: "Dirija ou escaneie 100 modelos diferentes de veículos em Leonida.", target: 100 },
+      { id: 36, title: "Pontaria focada", desc: "Mate 5 inimigos em um único uso do Foco de Combate", type: "bronze", diff: "medio", char: "Jason", icon: "🎯", guide: "Ative a habilidade de Foco de Combate e elimine 5 inimigos antes que a barra acabe." },
+      { id: 37, title: "Prenda-me se for capaz", desc: "Faça uma decolagem improvisada no Aeroporto Internacional de Vice City", type: "bronze", diff: "baixo", char: "Ambos", icon: "catch-me-if-you-can.jpg", guide: "Invada a pista do Aeroporto Internacional de Vice City, roube uma aeronave e decole." },
+      { id: 38, title: "Tanquinho invejável", desc: "É meio quente dentro desses Rhinos", type: "bronze", diff: "medio", char: "Ambos", icon: "🛡️", guide: "Consiga entrar/operar um tanque Rhino e sobreviva ao combate." },
+      { id: 39, title: "Mão leve", desc: "Roube uma joalheria sem detectarem você", type: "bronze", diff: "medio", char: "Lucia", icon: "💎", guide: "Realize um roubo furtivo a uma joalheria sem disparar alarmes ou ser visto." },
+      { id: 40, title: "Sacou, vazou", desc: "Roube 5 caixas-fortes de banco e escape", type: "bronze", diff: "medio", char: "Ambos", icon: "🏦", guide: "Arrombe 5 caixas-fortes de bancos e fuja da área com sucesso.", target: 5 },
+      { id: 41, title: "Jogada ensaiada clássica", desc: "Roube um carro-forte e escape", type: "bronze", diff: "baixo", char: "Ambos", icon: "🚐", guide: "Intercepte um carro-forte na rua, colete o dinheiro e despiste a polícia." },
+      { id: 42, title: "O Estado da Curtição", desc: "Explore toda Leonida", type: "prata", diff: "medio", char: "Ambos", icon: "🗺️", guide: "Remova toda a névoa do mapa explorando todas as regiões e ilhas de Leonida." },
+      { id: 43, title: "Fazendo a limpa", desc: "Roube uma operação ilegal de cada gangue", type: "bronze", diff: "medio", char: "Ambos", icon: "⚔️", guide: "Ataque e saqueie pelo menos um esconderijo/operação ilegal de cada gangue do jogo." },
+      { id: 44, title: "No início...", desc: "Saboreie um coquetel com vista em Ocean Beach", type: "bronze", diff: "baixo", char: "Ambos", icon: "🍹", guide: "Vá a um bar à beira-mar em Ocean Beach e peça um coquetel." },
+      { id: 45, title: "Infração capital", desc: "Saia de uma concessionária quebrando tudo como nos velhos tempos", type: "bronze", diff: "baixo", char: "Ambos", icon: "🏎️", guide: "Entre em uma concessionária de veículos, pegue um carro e saia atravessando a vitrine." },
+      { id: 46, title: "Bora pro boliche", desc: "Faça tudo na pista de boliche da Kolt e Associados", type: "bronze", diff: "baixo", char: "Ambos", icon: "🎳", guide: "Vá à pista de boliche Kolt e Associados e complete os objetivos disponíveis lá." },
+      { id: 47, title: "Recorde pessoal", desc: "Uma parceria massa", type: "bronze", diff: "baixo", char: "Ambos", icon: "🤝", guide: "Alcance um novo recorde de parceria/sinergia jogando em dupla." },
+      { id: 48, title: "Melhor fazer do que falar", desc: "Escolhas foram feitas (para melhor ou para pior)", type: "bronze", diff: "baixo", char: "Ambos", icon: "⚖️", guide: "Tome uma decisão importante durante um momento-chave da história." },
+      { id: 49, title: "Azar, eu acho", desc: "Na segunda vez, vai", type: "bronze", diff: "baixo", char: "Ambos", icon: "🎲", guide: "Troféu relacionado a tentativa e erro / evento especial do jogo." },
+      { id: 50, title: "A verdade está lá fora", desc: "Caraca, o que foi isso?", type: "bronze", diff: "medio", char: "Ambos", icon: "🛸", guide: "Encontre e observe o evento misterioso/OVNI em Leonida." },
+      { id: 51, title: "Strike", desc: "Derrube geral com golpes passando com o seu veículo", type: "bronze", diff: "baixo", char: "Ambos", icon: "🚙", guide: "Atinja múltiplos alvos/inimigos em sequência com um veículo." },
+      { id: 52, title: "Lavou, tá novo", desc: "Ganhe $250.000 lavando células marcadas por meio dos seus contatos", type: "prata", diff: "dificil", char: "Ambos", icon: "🧼", guide: "Use seus contatos de lavagem de dinheiro até acumular $250.000 limpos." },
+      { id: 53, title: "Eu mereço", desc: "Gaste $100.000 em todas as lojas", type: "bronze", diff: "medio", char: "Ambos", icon: "🛍️", guide: "Faça compras de roupas, armas e itens até gastar $100.000 distribuídos nas lojas." },
+      { id: 54, title: "Tudo reservado", desc: "Compre todas as propriedades de garagem", type: "prata", diff: "medio", char: "Ambos", icon: "🔑", guide: "Adquira todas as garagens disponíveis para compra no mapa." },
+      { id: 55, title: "Tá na mão", desc: "Registre 10 veículos no aplicativo Scooter Bros", type: "bronze", diff: "baixo", char: "Ambos", icon: "🛵", guide: "Abra o app Scooter Bros no celular e registre 10 veículos.", target: 10 }
+    ];
+
+    const STORAGE_KEY = "gta6_psn_tracker_v1";
+
+    // Default state
+    let state = {
+      profileName: "Jogador PSN",
+      avatar: "https://placehold.co/160x160/1f2937/93c5fd?text=PSN",
+      earned: {},      // { [id]: true }
+      progress: {},    // { [id]: number }
+      customIcons: {}  // { [id]: dataURL }
+    };
+
+    // Load from localStorage
+    function loadState() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          state = { ...state, ...parsed, customIcons: parsed.customIcons || {} };
+        }
+      } catch (e) {
+        console.warn("Erro ao carregar progresso salvo:", e);
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        console.warn("Erro ao salvar progresso:", e);
+      }
+    }
+
+    function showToast(message) {
+      const toast = document.getElementById("toast");
+      toast.innerHTML = `
+        <div class="toast-enter px-4 py-2.5 rounded-xl bg-white/85 backdrop-blur-lg border border-blue-500/30 text-sm text-slate-900 shadow-xl flex items-center gap-2.5">
+          <span class="w-2 h-2 rounded-full bg-blue-600"></span>
+          <span>${message}</span>
+        </div>
+      `;
+      toast.classList.remove("hidden");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => toast.classList.add("hidden"), 2600);
+    }
+
+    // --- CHART INSTANCE ---
+    let barChart = null;
+
+    function initChart() {
+      const ctx = document.getElementById("trophyBarChart").getContext("2d");
+      barChart = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels: ["Platina", "Ouro", "Prata", "Bronze"],
+          datasets: [
+            {
+              label: "Conquistados",
+              data: [0, 0, 0, 0],
+              backgroundColor: ["#60a5fa", "#eab308", "#cbd5e1", "#cd7f32"],
+              borderRadius: 6
+            },
+            {
+              label: "Restantes",
+              data: [1, 2, 10, 42],
+              backgroundColor: ["rgba(15,23,42,0.08)", "rgba(15,23,42,0.08)", "rgba(15,23,42,0.08)", "rgba(15,23,42,0.08)"],
+              borderRadius: 6
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              labels: { color: "#475569", font: { family: "Inter", size: 12 } }
+            }
+          },
+          scales: {
+            x: {
+              stacked: true,
+              grid: { display: false },
+              ticks: { color: "#334155", font: { family: "Inter", size: 12 } }
+            },
+            y: {
+              stacked: true,
+              beginAtZero: true,
+              grid: { color: "rgba(15,23,42,0.08)" },
+              ticks: { color: "#64748b", stepSize: 5 }
+            }
+          }
+        }
+      });
+    }
+
+    // --- BADGE HELPERS ---
+    function getTypeBadge(type) {
+      const map = {
+        platina: { label: "Platina", cls: "bg-blue-500/15 text-blue-700 border-blue-500/30" },
+        ouro: { label: "Ouro", cls: "bg-yellow-500/15 text-yellow-700 border-yellow-500/30" },
+        prata: { label: "Prata", cls: "bg-slate-500/15 text-slate-700 border-slate-500/30" },
+        bronze: { label: "Bronze", cls: "bg-orange-500/15 text-orange-700 border-orange-500/30" }
+      };
+      const t = map[type];
+      return `<span class="px-2 py-0.5 rounded-md text-[11px] font-medium border ${t.cls}">${t.label}</span>`;
+    }
+
+    function getDiffBadge(diff) {
+      const map = {
+        baixo: { label: "Baixo", cls: "text-emerald-700 bg-emerald-500/10 border-emerald-500/25" },
+        medio: { label: "Médio", cls: "text-amber-700 bg-amber-500/10 border-amber-500/25" },
+        dificil: { label: "Difícil", cls: "text-rose-700 bg-rose-500/10 border-rose-500/25" }
+      };
+      const d = map[diff];
+      return `<span class="px-2 py-0.5 rounded-md text-[11px] font-medium border ${d.cls}">${d.label}</span>`;
+    }
+
+    // --- UPDATE STATS & CHART ---
+    function updateStats() {
+      const total = TROPHIES.length;
+      const earnedIds = Object.keys(state.earned).filter(k => state.earned[k]);
+      const earnedTotal = earnedIds.length;
+      const pct = Math.round((earnedTotal / total) * 100);
+
+      document.getElementById("earnedCount").textContent = earnedTotal;
+      document.getElementById("totalCount").textContent = total;
+      document.getElementById("progressPercent").textContent = `${pct}%`;
+
+      // Ring offset
+      const circumference = 2 * Math.PI * 52;
+      const offset = circumference - (pct / 100) * circumference;
+      document.getElementById("progressRing").style.strokeDashoffset = offset;
+
+      // By type counts
+      const totalsByType = { platina: 0, ouro: 0, prata: 0, bronze: 0 };
+      const earnedByType = { platina: 0, ouro: 0, prata: 0, bronze: 0 };
+
+      const totalsByDiff = { baixo: 0, medio: 0, dificil: 0 };
+      const earnedByDiff = { baixo: 0, medio: 0, dificil: 0 };
+
+      TROPHIES.forEach(t => {
+        totalsByType[t.type]++;
+        totalsByDiff[t.diff]++;
+        if (state.earned[t.id]) {
+          earnedByType[t.type]++;
+          earnedByDiff[t.diff]++;
+        }
+      });
+
+      document.getElementById("platCount").textContent = earnedByType.platina;
+      document.getElementById("goldCount").textContent = earnedByType.ouro;
+      document.getElementById("silverCount").textContent = earnedByType.prata;
+      document.getElementById("bronzeCount").textContent = earnedByType.bronze;
+
+      // Difficulty bars
+      const updateBar = (idText, idBar, e, tot) => {
+        document.getElementById(idText).textContent = `${e} / ${tot}`;
+        document.getElementById(idBar).style.width = tot ? `${(e / tot) * 100}%` : "0%";
+      };
+      updateBar("diffLowText", "diffLowBar", earnedByDiff.baixo, totalsByDiff.baixo);
+      updateBar("diffMedText", "diffMedBar", earnedByDiff.medio, totalsByDiff.medio);
+      updateBar("diffHardText", "diffHardBar", earnedByDiff.dificil, totalsByDiff.dificil);
+
+      const platStatus = document.getElementById("platStatus");
+      if (state.earned[1]) {
+        platStatus.textContent = "Conquistada! 🏆";
+        platStatus.className = "font-semibold text-blue-600";
+      } else {
+        platStatus.textContent = `${54 - earnedIds.filter(id => id !== "1").length} restantes`;
+        platStatus.className = "font-semibold text-slate-800";
+      }
+
+      // Update Chart.js
+      if (barChart) {
+        barChart.data.datasets[0].data = [
+          earnedByType.platina,
+          earnedByType.ouro,
+          earnedByType.prata,
+          earnedByType.bronze
+        ];
+        barChart.data.datasets[1].data = [
+          totalsByType.platina - earnedByType.platina,
+          totalsByType.ouro - earnedByType.ouro,
+          totalsByType.prata - earnedByType.prata,
+          totalsByType.bronze - earnedByType.bronze
+        ];
+        barChart.update();
+      }
+    }
+
+    // --- RENDER TROPHY LIST ---
+    function renderTrophies() {
+      const container = document.getElementById("trophyList");
+      const q = document.getElementById("searchInput").value.trim().toLowerCase();
+      const fType = document.getElementById("filterType").value;
+      const fDiff = document.getElementById("filterDiff").value;
+      const fChar = document.getElementById("filterChar").value;
+      const fStatus = document.getElementById("filterStatus").value;
+
+      const filtered = TROPHIES.filter(t => {
+        if (fType !== "all" && t.type !== fType) return false;
+        if (fDiff !== "all" && t.diff !== fDiff) return false;
+        if (fChar !== "all" && t.char !== fChar) return false;
+        const isEarned = !!state.earned[t.id];
+        if (fStatus === "earned" && !isEarned) return false;
+        if (fStatus === "pending" && isEarned) return false;
+        if (q) {
+          const hay = `${t.title} ${t.desc} ${t.guide}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      if (!filtered.length) {
+        container.innerHTML = `
+          <div class="glass-card col-span-full text-center py-12 rounded-2xl border text-slate-500 text-sm">
+            Nenhum troféu encontrado com os filtros atuais.
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = filtered.map(t => {
+        const isEarned = !!state.earned[t.id];
+        const currentProg = state.progress[t.id] || (isEarned && t.target ? t.target : 0);
+        const progPct = t.target ? Math.min(100, Math.round((currentProg / t.target) * 100)) : 0;
+        const customIcon = state.customIcons && state.customIcons[t.id];
+        const isImageIcon = typeof t.icon === "string" && /\.(jpg|jpeg|png|webp|gif|jfif)$/i.test(t.icon);
+
+        return `
+          <article class="glass-card rounded-2xl border p-4 shadow-md shadow-slate-900/5 transition hover:bg-white/85 flex flex-col justify-between gap-3 ${isEarned ? 'trophy-earned' : ''}">
+            <div class="flex items-start gap-3.5">
+              <!-- Task Icon (clickable to upload custom image) -->
+              <label for="icon-upload-${t.id}" title="Clique para enviar uma imagem para este troféu" class="group relative w-12 h-12 shrink-0 rounded-xl bg-white/80 border border-slate-900/10 hover:border-blue-500/60 overflow-hidden flex items-center justify-center text-2xl shadow-sm cursor-pointer transition">
+                ${customIcon
+                  ? `<img src="${customIcon}" alt="${t.title}" class="w-full h-full object-cover" />`
+                  : isImageIcon
+                    ? `<img src="${t.icon}" alt="${t.title}" class="w-full h-full object-cover" />`
+                    : `<span>${t.icon}</span>`
+                }
+                <div class="absolute inset-0 bg-slate-900/60 opacity-0 group-hover:opacity-100 transition flex items-center justify-center text-[9px] font-semibold text-white text-center leading-tight px-0.5">
+                  Trocar
+                </div>
+                <input id="icon-upload-${t.id}" type="file" accept="image/*" class="hidden" onchange="uploadTrophyIcon(${t.id}, this)" />
+              </label>
+
+              <!-- Title & Description -->
+              <div class="flex-1 min-w-0">
+                <div class="flex items-start justify-between gap-2">
+                  <h3 class="text-sm font-semibold text-slate-900 leading-snug">${t.title}</h3>
+                  <button
+                    onclick="toggleTrophy(${t.id})"
+                    title="${isEarned ? 'Desmarcar troféu' : 'Marcar como conquistado'}"
+                    class="shrink-0 w-7 h-7 rounded-lg border flex items-center justify-center transition ${
+                      isEarned
+                        ? 'bg-blue-600 border-blue-600 text-white'
+                        : 'bg-white/80 border-slate-900/15 text-slate-400 hover:border-blue-500 hover:text-blue-600'
+                    }"
+                  >
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                      <polyline points="20 6 9 17 4 12"/>
+                    </svg>
+                  </button>
+                </div>
+                <p class="text-xs text-slate-600 mt-0.5">${t.desc}</p>
+                <p class="text-[11px] text-slate-500 mt-1.5 leading-relaxed"><span class="text-slate-700 font-medium">Como conquistar:</span> ${t.guide}</p>
+              </div>
+            </div>
+
+            <!-- Metadata Badges -->
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-900/10">
+              <div class="flex flex-wrap items-center gap-1.5">
+                ${getTypeBadge(t.type)}
+                ${getDiffBadge(t.diff)}
+                <span class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-900/5 text-slate-700 border border-slate-900/10">
+                  ${t.char}
+                </span>
+              </div>
+
+              <span class="text-[11px] font-medium ${isEarned ? 'text-blue-600' : 'text-slate-400'}">
+                ${isEarned ? 'Conquistado' : 'Pendente'}
+              </span>
+            </div>
+
+            ${t.target ? `
+              <div class="pt-1 space-y-1.5">
+                <div class="flex items-center justify-between text-[11px] text-slate-500">
+                  <span>Progresso</span>
+                  <div class="flex items-center gap-1.5">
+                    <button onclick="stepProgress(${t.id}, -1)" class="w-5 h-5 rounded bg-slate-900/10 hover:bg-slate-900/20 text-slate-800 leading-none">-</button>
+                    <span class="font-medium text-slate-700 min-w-[44px] text-center">${currentProg} / ${t.target}</span>
+                    <button onclick="stepProgress(${t.id}, 1)" class="w-5 h-5 rounded bg-slate-900/10 hover:bg-slate-900/20 text-slate-800 leading-none">+</button>
+                  </div>
+                </div>
+                <div class="h-1.5 rounded-full bg-slate-900/10 overflow-hidden">
+                  <div class="h-full rounded-full bg-blue-600 transition-all duration-300" style="width:${progPct}%"></div>
+                </div>
+              </div>
+            ` : ''}
+          </article>
+        `;
+      }).join("");
+    }
+
+    // --- INTERACTIONS ---
+    window.toggleTrophy = function(id) {
+      const trophy = TROPHIES.find(t => t.id === id);
+      const next = !state.earned[id];
+      state.earned[id] = next;
+      if (trophy && trophy.target) {
+        state.progress[id] = next ? trophy.target : 0;
+      }
+      saveState();
+      updateStats();
+      renderTrophies();
+      showToast(next ? `Troféu desbloqueado: ${trophy.title}` : `Troféu desmarcado: ${trophy.title}`);
+    };
+
+    window.stepProgress = function(id, delta) {
+      const trophy = TROPHIES.find(t => t.id === id);
+      if (!trophy || !trophy.target) return;
+      const cur = state.progress[id] || 0;
+      const next = Math.max(0, Math.min(trophy.target, cur + delta));
+      state.progress[id] = next;
+      state.earned[id] = next >= trophy.target;
+      saveState();
+      updateStats();
+      renderTrophies();
+    };
+
+    window.uploadTrophyIcon = function(id, input) {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (!state.customIcons) state.customIcons = {};
+        state.customIcons[id] = reader.result;
+        saveState();
+        renderTrophies();
+        const trophy = TROPHIES.find(t => t.id === id);
+        showToast(`Ícone atualizado: ${trophy ? trophy.title : "Troféu"}`);
+      };
+      reader.readAsDataURL(file);
+    };
+
+    // Avatar upload
+    document.getElementById("avatarUpload").addEventListener("change", (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        state.avatar = reader.result;
+        document.getElementById("profileAvatar").src = state.avatar;
+        saveState();
+        showToast("Foto de perfil atualizada!");
+      };
+      reader.readAsDataURL(file);
+    });
+
+    // Profile name edit
+    document.getElementById("profileName").addEventListener("input", (e) => {
+      state.profileName = e.target.value;
+      saveState();
+    });
+
+    // Filters
+    ["searchInput", "filterType", "filterDiff", "filterChar", "filterStatus"].forEach(id => {
+      document.getElementById(id).addEventListener("input", renderTrophies);
+      document.getElementById(id).addEventListener("change", renderTrophies);
+    });
+
+    // --- INIT ---
+    loadState();
+    document.getElementById("profileName").value = state.profileName;
+    document.getElementById("profileAvatar").src = state.avatar;
+    initChart();
+    updateStats();
+    renderTrophies();
+  </script>
+</body>
+</html>
