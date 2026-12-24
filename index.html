@@ -353,8 +353,8 @@
     const TROPHIES = [
       { id: 1, title: "Vice City cobra caro!", desc: "Parabéns você é uma lenda de Leonida", type: "platina", diff: "dificil", char: "Ambos", icon: "👑", guide: "Conquiste todos os outros 54 troféus do jogo." },
       { id: 2, title: "Vivendo no paraíso", desc: 'Conclua "Tá nervoso? Vai pescar"', type: "bronze", diff: "baixo", char: "Ambos", icon: "🎣", guide: 'Avance na campanha principal até concluir a missão "Tá nervoso? Vai pescar".' },
-      { id: 3, title: "Paraíso perdido", desc: "Conclua o Capítulo 1", type: "bronze", diff: "baixo", char: "Ambos", icon: "paradise-lost", guide: "Complete todas as missões principais do Capítulo 1." },
-      { id: 4, title: "T***, rabeta, droga e grana", desc: "Conclua o Capítulo 2", type: "bronze", diff: "baixo", char: "Ambos", icon: "💵", guide: "Complete todas as missões principais do Capítulo 2." },
+      { id: 3, title: "Paraíso perdido", desc: "Conclua o Capítulo 1", type: "bronze", diff: "baixo", char: "Ambos", icon: "paradise-lost.jpg", guide: "Complete todas as missões principais do Capítulo 1." },
+      { id: 4, title: "T***, rabeta, droga e grana", desc: "Conclua o Capítulo 2", type: "bronze", diff: "baixo", char: "Ambos", icon: "t-s-ass-drug-money.jpg", guide: "Complete todas as missões principais do Capítulo 2." },
       { id: 5, title: "Vice City, baby!", desc: "Conclua o Capítulo 3", type: "bronze", diff: "medio", char: "Ambos", icon: "vice-city-baby.jpg", guide: "Complete todas as missões principais do Capítulo 3." },
       { id: 6, title: "No topo do mundo", desc: "Conclua o Capítulo 4", type: "bronze", diff: "medio", char: "Ambos", icon: "top-of-the-world-ma.jpg", guide: "Complete todas as missões principais do Capítulo 4." },
       { id: 7, title: "Tem que saber a hora de sair", desc: "Conclua a última missão", type: "ouro", diff: "medio", char: "Ambos", icon: "🎬", guide: "Conclua a missão final da história principal de GTA 6." },
@@ -634,15 +634,17 @@
         const currentProg = state.progress[t.id] || (isEarned && t.target ? t.target : 0);
         const progPct = t.target ? Math.min(100, Math.round((currentProg / t.target) * 100)) : 0;
         const customIcon = state.customIcons && state.customIcons[t.id];
-
+   const isImageIcon = typeof t.icon === "string" && /\.(jpg|jpeg|png|webp|gif)$/i.test(t.icon);
         return `
           <article class="glass-card rounded-2xl border p-4 shadow-md shadow-slate-900/5 transition hover:bg-white/85 flex flex-col justify-between gap-3 ${isEarned ? 'trophy-earned' : ''}">
             <div class="flex items-start gap-3.5">
               <!-- Task Icon (clickable to upload custom image) -->
               <label for="icon-upload-${t.id}" title="Clique para enviar uma imagem para este troféu" class="group relative w-12 h-12 shrink-0 rounded-xl bg-white/80 border border-slate-900/10 hover:border-blue-500/60 overflow-hidden flex items-center justify-center text-2xl shadow-sm cursor-pointer transition">
-                ${customIcon
+               ${customIcon
                   ? `<img src="${customIcon}" alt="${t.title}" class="w-full h-full object-cover" />`
-                  : `<span>${t.icon}</span>`
+                  : isImageIcon
+                    ? `<img src="${t.icon}" alt="${t.title}" class="w-full h-full object-cover" />`
+                    : `<span>${t.icon}</span>`
                 }
                 <div class="absolute inset-0 bg-slate-900/60 opacity-0 group-hover:opacity-100 transition flex items-center justify-center text-[9px] font-semibold text-white text-center leading-tight px-0.5">
                   Trocar
